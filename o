@@ -1,33 +1,59 @@
-﻿# OmniStore Windows Daemon — Ultra-Short One-Line Installer
+﻿# OmniStore Windows Companion — One-Line Setup
 # Run in PowerShell:
 #   irm gokul3611.github.io/o | iex
 $ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.Windows.Forms
 
 $exeUrl = "https://gokul3611.github.io/omnistore/omnistore-daemon.exe"
 $installDir = Join-Path $env:LOCALAPPDATA "OmniStore"
 New-Item -ItemType Directory -Force -Path $installDir | Out-Null
 
-Write-Host "`n[1/4] Downloading OmniStore Windows daemon..." -ForegroundColor Cyan
+Write-Host "`n[1/4] Downloading OmniStore..." -ForegroundColor Cyan
 $exePath = Join-Path $installDir "omnistore-daemon.exe"
 Get-Process -Name "omnistore-daemon" -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 300
 Invoke-WebRequest -Uri $exeUrl -OutFile $exePath -UseBasicParsing
 
-Write-Host "[2/4] Writing default config (full user folder, PIN-free TLS pinning)..." -ForegroundColor Cyan
+Write-Host "[2/4] Security & folders setup..." -ForegroundColor Cyan
 $cfgPath = Join-Path $installDir "config.json"
-if (-not (Test-Path $cfgPath)) {
-    @{
-        listenAddr = ":8443"
-        roots      = @($env:USERPROFILE)
-    } | ConvertTo-Json -Depth 3 | Set-Content -Path $cfgPath -Encoding UTF8
+$pinInput = Read-Host "Set a 6-digit pairing PIN (press Enter to auto-generate)"
+if ($pinInput -notmatch "^\d{6}$") {
+    $pinInput = "{0:D6}" -f (Get-Random -Minimum 0 -Maximum 1000000)
+    Write-Host "Your pairing PIN: $pinInput" -ForegroundColor Yellow
 }
 
-Write-Host "[3/4] Allowing ports 8443/8444 in Windows Firewall (accept UAC prompt)..." -ForegroundColor Cyan
+$roots = New-Object System.Collections.Generic.List[string]
+$pickFolders = Read-Host "Choose shared folders now? (Y/n)"
+if ($pickFolders -notmatch "^[Nn]") {
+    $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+    $dlg.Description = "Select a folder to share with OmniStore"
+    $dlg.SelectedPath = $env:USERPROFILE
+    do {
+        if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK -and $dlg.SelectedPath) {
+            if (-not $roots.Contains($dlg.SelectedPath)) {
+                $roots.Add($dlg.SelectedPath)
+                Write-Host "  + $($dlg.SelectedPath)" -ForegroundColor Green
+            }
+        }
+        $more = Read-Host "Add another folder? (y/N)"
+    } while ($more -match "^[Yy]")
+}
+if ($roots.Count -eq 0) {
+    $roots.Add($env:USERPROFILE)
+}
+
+@{
+    listenAddr = ":8443"
+    pin        = $pinInput
+    roots      = $roots.ToArray()
+} | ConvertTo-Json -Depth 3 | Set-Content -Path $cfgPath -Encoding UTF8
+
+Write-Host "[3/4] Configuring local network access..." -ForegroundColor Cyan
 $fwScript = Join-Path $installDir "setup-firewall.ps1"
 @"
 `$rules = @(
-    @{ Name = 'OmniStore Daemon (TCP 8443)'; Protocol = 'TCP'; Port = 8443 },
-    @{ Name = 'OmniStore Discovery (UDP 8444)'; Protocol = 'UDP'; Port = 8444 }
+    @{ Name = 'OmniStore Local Access (TCP)'; Protocol = 'TCP'; Port = 8443 },
+    @{ Name = 'OmniStore Discovery (UDP)'; Protocol = 'UDP'; Port = 8444 }
 )
 foreach (`$r in `$rules) {
     `$existing = Get-NetFirewallRule -DisplayName `$r.Name -ErrorAction SilentlyContinue
@@ -39,12 +65,13 @@ foreach (`$r in `$rules) {
 }
 "@ | Set-Content -Path $fwScript -Encoding UTF8
 try {
-    Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$fwScript`""
+    Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$fwScript`""
+    Write-Host "Network access ready." -ForegroundColor Green
 } catch {
-    Write-Warning "Firewall prompt skipped. If your phone can't connect, run: $fwScript"
+    Write-Warning "Network setup skipped."
 }
 
-Write-Host "[4/4] Starting OmniStore daemon & adding login auto-start..." -ForegroundColor Cyan
+Write-Host "[4/4] Starting OmniStore..." -ForegroundColor Cyan
 $startupDir = [Environment]::GetFolderPath("Startup")
 $shortcutPath = Join-Path $startupDir "OmniStore Daemon.lnk"
 $wsh = New-Object -ComObject WScript.Shell
@@ -56,5 +83,5 @@ $sc.WindowStyle = 7
 $sc.Save()
 
 Start-Process -FilePath $exePath -WorkingDirectory $installDir
-Write-Host "`nDone! Installed at $installDir" -ForegroundColor Green
-Write-Host "Open OmniStore on your phone -> Settings -> Connect Windows Laptop.`n" -ForegroundColor Green
+Write-Host "`nDone! Pairing PIN: $pinInput" -ForegroundColor Green
+Write-Host "Open OmniStore on your phone to connect.`n" -ForegroundColor Green
