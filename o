@@ -7,12 +7,15 @@ Add-Type -AssemblyName System.Windows.Forms
 
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $exeUrl = "https://gokul3611.github.io/omnistore/omnistore-daemon.exe"
+$trayUrl = "https://gokul3611.github.io/omnistore/omnistore-tray.ps1"
 $installDir = Join-Path $env:LOCALAPPDATA "OmniStore"
 New-Item -ItemType Directory -Force -Path $installDir | Out-Null
 
 Write-Host "`n[1/4] Downloading OmniStore..." -ForegroundColor Cyan
 $exePath = Join-Path $installDir "omnistore-daemon.exe"
+$trayPath = Join-Path $installDir "omnistore-tray.ps1"
 Get-Process -Name "omnistore-daemon" -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like "*omnistore-tray.ps1*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Milliseconds 300
 
 # Reliable chunked download with live ASCII spinner + progress bar (no Register-ObjectEvent deadlock)
@@ -57,6 +60,9 @@ try {
     $inStream.Close()
     $resp.Close()
 }
+
+# Download tray helper
+Invoke-WebRequest -Uri $trayUrl -OutFile $trayPath -UseBasicParsing
 
 Write-Host "[2/4] Security & folders setup..." -ForegroundColor Cyan
 $cfgPath = Join-Path $installDir "config.json"
@@ -138,12 +144,12 @@ try {
     Write-Warning "Network setup skipped."
 }
 
-Write-Host "[4/4] Starting OmniStore in background..." -ForegroundColor Cyan
+Write-Host "[4/4] Starting OmniStore in system tray..." -ForegroundColor Cyan
 $vbsPath = Join-Path $installDir "launch-silent.vbs"
 $vbsBody = @"
 Set shell = CreateObject("WScript.Shell")
 shell.CurrentDirectory = "$installDir"
-shell.Run """$exePath"" --no-browser", 0, False
+shell.Run "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File ""$trayPath"" -Silent", 0, False
 "@
 [System.IO.File]::WriteAllText($vbsPath, $vbsBody, $utf8NoBom)
 
@@ -157,7 +163,7 @@ $sc.WorkingDirectory = $installDir
 $sc.WindowStyle = 0
 $sc.Save()
 
-# Launch completely detached via wscript.exe so closing PowerShell NEVER stops the daemon.
+# Launch completely detached via wscript.exe so closing PowerShell NEVER stops the tray or daemon.
 Start-Process -FilePath "wscript.exe" -ArgumentList "`"$vbsPath`"" -WorkingDirectory $installDir
 Write-Host "`nDone! Pairing PIN: $pinInput" -ForegroundColor Green
-Write-Host "Safe to close PowerShell - OmniStore keeps running in the background and auto-starts on boot.`n" -ForegroundColor Green
+Write-Host "Look for the OmniStore icon in your bottom-right system tray (^). Safe to close PowerShell.`n" -ForegroundColor Green
