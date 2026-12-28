@@ -3,6 +3,7 @@
 #   irm gokul3611.github.io/o | iex
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $exeUrl = "https://gokul3611.github.io/omnistore/omnistore-daemon.exe"
@@ -14,51 +15,47 @@ $exePath = Join-Path $installDir "omnistore-daemon.exe"
 Get-Process -Name "omnistore-daemon" -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 300
 
-# Live ASCII progress bar + spinner download
-$wc = New-Object System.Net.WebClient
-$script:dlDone = $false
-$script:dlErr = $null
-$script:dlPct = 0
-$script:dlRecv = 0L
-$script:dlTotal = 0L
-
-$progSub = Register-ObjectEvent -InputObject $wc -EventName DownloadProgressChanged -Action {
-    $script:dlPct = $EventArgs.ProgressPercentage
-    $script:dlRecv = $EventArgs.BytesReceived
-    $script:dlTotal = $EventArgs.TotalBytesToReceive
-}
-$doneSub = Register-ObjectEvent -InputObject $wc -EventName DownloadFileCompleted -Action {
-    $script:dlErr = $EventArgs.Error
-    $script:dlDone = $true
-}
-
+# Reliable chunked download with live ASCII spinner + progress bar (no Register-ObjectEvent deadlock)
+$req = [System.Net.HttpWebRequest]::Create($exeUrl)
+$req.Timeout = 15000
+$req.ReadWriteTimeout = 30000
+$req.UserAgent = "OmniStore-Installer"
+$resp = $req.GetResponse()
+$total = [long]$resp.ContentLength
+$inStream = $resp.GetResponseStream()
+$outStream = [System.IO.File]::Create($exePath)
+$buf = New-Object byte[] 65536
+$recv = 0L
 $frames = @('|', '/', '-', '\')
 $i = 0
+$lastTick = [Environment]::TickCount
 try {
-    $wc.DownloadFileAsync([Uri]$exeUrl, $exePath)
-    while (-not $script:dlDone) {
-        $f = $frames[$i % 4]
-        $i++
-        $filled = [int]([Math]::Floor($script:dlPct / 5))
-        if ($filled -gt 20) { $filled = 20 }
-        $bar = ('#' * $filled) + ('-' * (20 - $filled))
-        $recvMB = [Math]::Round($script:dlRecv / 1MB, 1)
-        if ($script:dlTotal -gt 0) {
-            $totMB = [Math]::Round($script:dlTotal / 1MB, 1)
-            Write-Host -NoNewline "`r  $f [$bar] $($script:dlPct)% ($recvMB / $totMB MB)   " -ForegroundColor Gray
-        } else {
-            Write-Host -NoNewline "`r  $f Downloading... $recvMB MB   " -ForegroundColor Gray
+    while (($read = $inStream.Read($buf, 0, $buf.Length)) -gt 0) {
+        $outStream.Write($buf, 0, $read)
+        $recv += $read
+        $now = [Environment]::TickCount
+        if (($now - $lastTick) -ge 80 -or ($total -gt 0 -and $recv -eq $total)) {
+            $lastTick = $now
+            $f = $frames[$i % 4]
+            $i++
+            $recvMB = [Math]::Round($recv / 1MB, 1)
+            if ($total -gt 0) {
+                $pct = [int][Math]::Floor(($recv * 100.0) / $total)
+                if ($pct -gt 100) { $pct = 100 }
+                $filled = [int][Math]::Floor($pct / 5)
+                $bar = ('#' * $filled) + ('-' * (20 - $filled))
+                $totMB = [Math]::Round($total / 1MB, 1)
+                Write-Host -NoNewline "`r  $f [$bar] $pct% ($recvMB / $totMB MB)   " -ForegroundColor Gray
+            } else {
+                Write-Host -NoNewline "`r  $f Downloading... $recvMB MB   " -ForegroundColor Gray
+            }
         }
-        Start-Sleep -Milliseconds 100
     }
-    if ($script:dlErr) { throw $script:dlErr }
     Write-Host "`r  [####################] 100% Download complete.            " -ForegroundColor Green
 } finally {
-    Unregister-Event -SourceIdentifier $progSub.Name -ErrorAction SilentlyContinue
-    Unregister-Event -SourceIdentifier $doneSub.Name -ErrorAction SilentlyContinue
-    Remove-Job -Id $progSub.Id -Force -ErrorAction SilentlyContinue
-    Remove-Job -Id $doneSub.Id -Force -ErrorAction SilentlyContinue
-    $wc.Dispose()
+    $outStream.Close()
+    $inStream.Close()
+    $resp.Close()
 }
 
 Write-Host "[2/4] Security & folders setup..." -ForegroundColor Cyan
@@ -104,7 +101,9 @@ if ($existingCfg -and $existingCfg.roots -and $existingCfg.roots.Count -gt 0) {
         } while ($more -match "^[Yy]")
     }
 }
-if ($roots.Count -eq 0) {
+if ($roots.Count -gt 0) {
+    # keep user selection
+} else {
     $roots.Add($env:USERPROFILE)
 }
 
