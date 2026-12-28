@@ -138,17 +138,26 @@ try {
     Write-Warning "Network setup skipped."
 }
 
-Write-Host "[4/4] Starting OmniStore..." -ForegroundColor Cyan
+Write-Host "[4/4] Starting OmniStore in background..." -ForegroundColor Cyan
+$vbsPath = Join-Path $installDir "launch-silent.vbs"
+$vbsBody = @"
+Set shell = CreateObject("WScript.Shell")
+shell.CurrentDirectory = "$installDir"
+shell.Run """$exePath"" --no-browser", 0, False
+"@
+[System.IO.File]::WriteAllText($vbsPath, $vbsBody, $utf8NoBom)
+
 $startupDir = [Environment]::GetFolderPath("Startup")
 $shortcutPath = Join-Path $startupDir "OmniStore Daemon.lnk"
 $wsh = New-Object -ComObject WScript.Shell
 $sc = $wsh.CreateShortcut($shortcutPath)
-$sc.TargetPath = $exePath
-$sc.Arguments = "--no-browser"
+$sc.TargetPath = "wscript.exe"
+$sc.Arguments = "`"$vbsPath`""
 $sc.WorkingDirectory = $installDir
-$sc.WindowStyle = 7
+$sc.WindowStyle = 0
 $sc.Save()
 
-Start-Process -FilePath $exePath -WorkingDirectory $installDir
+# Launch completely detached via wscript.exe so closing PowerShell NEVER stops the daemon.
+Start-Process -FilePath "wscript.exe" -ArgumentList "`"$vbsPath`"" -WorkingDirectory $installDir
 Write-Host "`nDone! Pairing PIN: $pinInput" -ForegroundColor Green
-Write-Host "Open OmniStore on your phone to connect.`n" -ForegroundColor Green
+Write-Host "Safe to close PowerShell - OmniStore keeps running in the background and auto-starts on boot.`n" -ForegroundColor Green
