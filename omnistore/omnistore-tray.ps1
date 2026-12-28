@@ -152,6 +152,10 @@ $notify.add_DoubleClick({ Show-PairingQR })
 
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 
+$itemStatus = $menu.Items.Add("Status: Checking...")
+$itemStatus.Enabled = $false
+$menu.Items.Add("-") | Out-Null
+
 $itemQR = $menu.Items.Add("Show Pairing QR Code")
 $itemQR.add_Click({ Show-PairingQR })
 
@@ -233,6 +237,14 @@ $script:lastTokenCount = Get-PairedTokenCount
 $connTimer = New-Object System.Windows.Forms.Timer
 $connTimer.Interval = 3000
 $connTimer.add_Tick({
+    $running = [bool](Get-Process -Name "omnistore-daemon" -ErrorAction SilentlyContinue)
+    if ($running) {
+        $itemStatus.Text = "Status: Running"
+        $notify.Text = "OmniStore: Running"
+    } else {
+        $itemStatus.Text = "Status: Stopped"
+        $notify.Text = "OmniStore: Stopped"
+    }
     $now = Get-PairedTokenCount
     if ($now -gt $script:lastTokenCount) {
         $notify.ShowBalloonTip(3000, "OmniStore", "Phone connected to this PC.", [System.Windows.Forms.ToolTipIcon]::Info)
