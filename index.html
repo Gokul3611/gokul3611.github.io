@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OmniStore — Unified File Explorer</title>
+  <meta name="description" content="OmniStore is a local-first unified file explorer for Android and Windows connecting Phone Storage, Windows PC, Google Drive, and Microsoft OneDrive." />
+  <!-- Paste your Google Search Console verification meta tag below -->
+  <style>
+    :root {
+      --bg: #f6f5f2;
+      --card: #ffffff;
+      --text: #181715;
+      --muted: #6a655d;
+      --border: #e2dfd7;
+      --accent: #3b5e4f;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111110;
+        --card: #191917;
+        --text: #f1efea;
+        --muted: #928d84;
+        --border: #272622;
+        --accent: #89b0a0;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      padding: 40px 20px;
+    }
+    .wrap {
+      max-width: 680px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 36px 32px;
+    }
+    h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: -0.02em; }
+    p.lead { margin: 0 0 24px; color: var(--muted); font-size: 16px; }
+    h2 { margin: 24px 0 8px; font-size: 16px; }
+    ul { margin: 0; padding-left: 20px; }
+    li { margin: 6px 0; }
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 28px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+    }
+    a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 500;
+    }
+    a:hover { text-decoration: underline; }
+    footer { margin-top: 20px; font-size: 13px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>OmniStore</h1>
+    <p class="lead">A local-first unified file explorer for Android and Windows.</p>
+
+    <h2>What OmniStore Does</h2>
+    <ul>
+      <li>Browse, search, organize, copy, move, rename, and delete files across Phone Storage, a paired Windows PC (over encrypted local TLS), Google Drive, and Microsoft OneDrive.</li>
+      <li>No backend servers, no ads, no analytics, and no tracking — files move directly between your device and your connected storage providers.</li>
+      <li>OAuth tokens remain encrypted on your Android device inside Android Keystore-backed storage (<code>EncryptedSharedPreferences</code>).</li>
+    </ul>
+
+    <h2>Google Drive &amp; OneDrive Data Use</h2>
+    <p>When you optionally connect Google Drive or Microsoft OneDrive, OmniStore requests permission solely to list, search, open, export, upload, move, rename, and delete your files, read storage quota usage, and display your signed-in email label inside the app.</p>
+
+    <div class="links">
+      <a href="/privacy.html">Privacy Policy</a>
+      <a href="/terms.html">Terms of Service</a>
+      <a href="mailto:smrtgokul0401@gmail.com">Contact</a>
+    </div>
+    <footer>&copy; 2026 OmniStore (Gokul E)</footer>
+  </main>
+</body>
+</html>
